@@ -5,6 +5,7 @@ import { getFilmById } from "../../data/film";
 import WatchlistButton from "../../components/WatchlistButton";
 
 type Props = { params: Promise<{ id: string }> };
+
 export const instant = false;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -23,7 +24,9 @@ export default async function DetailFilm({ params }: Props) {
 
   return (
     <article>
-      <Link href="/film" className="back">← Kembali ke katalog</Link>
+      <Link href="/film" className="back">
+        ← Kembali ke katalog
+      </Link>
       <div className="detail">
         <div className="poster big" style={{ background: film.warna }}>
           {film.judul.charAt(0)}
@@ -35,8 +38,12 @@ export default async function DetailFilm({ params }: Props) {
           </p>
           <p>{film.sinopsis}</p>
           <ul className="plain">
-            <li><strong>Sutradara:</strong> {film.sutradara}</li>
-            <li><strong>Durasi:</strong> {film.durasi}</li>
+            <li>
+              <strong>Sutradara:</strong> {film.sutradara}
+            </li>
+            <li>
+              <strong>Durasi:</strong> {film.durasi}
+            </li>
           </ul>
           <WatchlistButton />
         </div>

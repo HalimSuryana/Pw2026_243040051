@@ -8,7 +8,13 @@ export const metadata: Metadata = { title: "Katalog Film - CineKatalog" };
 export default function DaftarFilm() {
   return (
     <section>
-      <h1>Daftar Film</h1>
+      <div className="judul-halaman">
+        <h1>Katalog Film</h1>
+        <p>
+          Cari, saring, dan urutkan film favoritmu. Klik kartu untuk melihat
+          detailnya.
+        </p>
+      </div>
       <FilterGenre films={filmList} daftarGenre={daftarGenre} />
     </section>
   );
