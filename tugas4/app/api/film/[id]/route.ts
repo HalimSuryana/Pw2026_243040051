@@ -1,89 +1,73 @@
 import { NextResponse } from 'next/server';
-import { getSemuaFilm, setSemuaFilm } from '@/lib/filmstore';
+import { getSemuaFilm, type Film } from '@/lib/filmstore';
 
-type KonteksRute = { params: Promise<{ id: string }> };
+// GET /api/film, /api/film?cari=inter, /api/film?genre=Drama, atau /api/film?negara=KR
+// Filter boleh digabung, misalnya /api/film?genre=Drama&negara=KR
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const kataKunci = (searchParams.get('cari') || '').trim().toLowerCase();
+  const genre = (searchParams.get('genre') || '').trim();
+  const negara = (searchParams.get('negara') || '').trim();
 
-// GET /api/film/:id
-export async function GET(_request: Request, { params }: KonteksRute) {
-  const { id } = await params; // Wajib await params di Next.js 16
-  const film = getSemuaFilm().find((f) => f.id === Number(id));
+  let hasil = getSemuaFilm();
 
-  if (!film) {
-    return NextResponse.json(
-      { pesan: `Film dengan ID ${id} tidak ditemukan.` },
-      { status: 404 }
-    );
+  if (kataKunci) {
+    hasil = hasil.filter((f) => f.judul.toLowerCase().includes(kataKunci));
   }
-  return NextResponse.json({ data: film }, { status: 200 });
+  if (genre && genre !== 'Semua') {
+    hasil = hasil.filter((f) => f.genre.toLowerCase() === genre.toLowerCase());
+  }
+  if (negara && negara !== 'Semua') {
+    hasil = hasil.filter((f) => f.negara.toLowerCase() === negara.toLowerCase());
+  }
+
+  return NextResponse.json({ total: hasil.length, data: hasil }, { status: 200 });
 }
 
-// PATCH /api/film/:id (ubah status ditonton dan/atau rating)
-export async function PATCH(request: Request, { params }: KonteksRute) {
-  const { id } = await params;
-  const film = getSemuaFilm().find((f) => f.id === Number(id));
-
-  if (!film) {
-    return NextResponse.json(
-      { pesan: `Film dengan ID ${id} tidak ditemukan.` },
-      { status: 404 }
-    );
-  }
-
+// POST /api/film untuk menambah film baru
+export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    if (body.ditonton === undefined && body.rating === undefined) {
-      return NextResponse.json(
-        { pesan: 'Kirim minimal salah satu field: ditonton atau rating.' },
-        { status: 400 }
-      );
-    }
+    const judul = typeof body.judul === 'string' ? body.judul.trim() : '';
+    const genre =
+      typeof body.genre === 'string' && body.genre.trim() ? body.genre.trim() : 'Lainnya';
+    // Kode negara disimpan huruf besar, 'XX' dipakai jika negara tidak diisi
+    const negara =
+      typeof body.negara === 'string' && body.negara.trim()
+        ? body.negara.trim().toUpperCase()
+        : 'XX';
+    const tahun = Number(body.tahun);
+    const rating = Number(body.rating ?? 0);
+    const tahunMaks = new Date().getFullYear() + 5;
 
-    // Validasi dulu semuanya sebelum mengubah data
-    if (body.ditonton !== undefined && typeof body.ditonton !== 'boolean') {
-      return NextResponse.json(
-        { pesan: 'Field ditonton harus bernilai true atau false.' },
-        { status: 400 }
-      );
-    }
     if (
-      body.rating !== undefined &&
-      (typeof body.rating !== 'number' || body.rating < 0 || body.rating > 10)
+      !judul ||
+      !Number.isInteger(tahun) ||
+      tahun < 1888 ||
+      tahun > tahunMaks ||
+      !Number.isFinite(rating) ||
+      rating < 0 ||
+      rating > 10
     ) {
       return NextResponse.json(
-        { pesan: 'Rating harus angka antara 0 sampai 10.' },
+        {
+          pesan: `Judul wajib diisi, tahun harus bilangan bulat 1888 sampai ${tahunMaks}, dan rating harus 0 sampai 10.`,
+        },
         { status: 400 }
       );
     }
 
-    if (body.ditonton !== undefined) film.ditonton = body.ditonton;
-    if (body.rating !== undefined) film.rating = body.rating;
+    const daftar = getSemuaFilm();
+    const idBaru = daftar.length > 0 ? Math.max(...daftar.map((f) => f.id)) + 1 : 1;
+    const filmBaru: Film = { id: idBaru, judul, genre, negara, tahun, rating, ditonton: false };
+    daftar.push(filmBaru);
 
     return NextResponse.json(
-      { pesan: 'Data film berhasil diperbarui.', data: film },
-      { status: 200 }
+      { pesan: 'Film berhasil ditambahkan.', data: filmBaru },
+      { status: 201 }
     );
   } catch {
     return NextResponse.json({ pesan: 'Format JSON tidak valid.' }, { status: 400 });
   }
-}
-
-// DELETE /api/film/:id
-export async function DELETE(_request: Request, { params }: KonteksRute) {
-  const { id } = await params;
-  const daftar = getSemuaFilm();
-  const ada = daftar.some((f) => f.id === Number(id));
-
-  if (!ada) {
-    return NextResponse.json(
-      { pesan: `Film dengan ID ${id} tidak ditemukan.` },
-      { status: 404 }
-    );
-  }
-
-  setSemuaFilm(daftar.filter((f) => f.id !== Number(id)));
-  return NextResponse.json(
-    { pesan: `Film dengan ID ${id} berhasil dihapus.` },
-    { status: 200 }
-  );
 }

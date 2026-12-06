@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getSemuaFilm, type Film } from '@/lib/filmstore';
 
-// GET /api/film, /api/film?cari=inter, atau /api/film?genre=Drama
+// GET /api/film, /api/film?cari=inter, /api/film?genre=Drama, atau /api/film?negara=KR
+// Filter boleh digabung, misalnya /api/film?genre=Drama&negara=KR
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const kataKunci = (searchParams.get('cari') || '').trim().toLowerCase();
   const genre = (searchParams.get('genre') || '').trim();
+  const negara = (searchParams.get('negara') || '').trim();
 
   let hasil = getSemuaFilm();
 
@@ -14,6 +16,9 @@ export async function GET(request: Request) {
   }
   if (genre && genre !== 'Semua') {
     hasil = hasil.filter((f) => f.genre.toLowerCase() === genre.toLowerCase());
+  }
+  if (negara && negara !== 'Semua') {
+    hasil = hasil.filter((f) => f.negara.toLowerCase() === negara.toLowerCase());
   }
 
   return NextResponse.json({ total: hasil.length, data: hasil }, { status: 200 });
@@ -27,6 +32,16 @@ export async function POST(request: Request) {
     const judul = typeof body.judul === 'string' ? body.judul.trim() : '';
     const genre =
       typeof body.genre === 'string' && body.genre.trim() ? body.genre.trim() : 'Lainnya';
+    // Kode negara disimpan huruf besar, 'XX' dipakai jika negara tidak diisi
+    const negara =
+      typeof body.negara === 'string' && body.negara.trim()
+        ? body.negara.trim().toUpperCase()
+        : 'XX';
+    // Poster opsional: hanya path lokal di folder public, misalnya '/poster/film.jpg'
+    const poster =
+      typeof body.poster === 'string' && body.poster.trim().startsWith('/')
+        ? body.poster.trim()
+        : undefined;
     const tahun = Number(body.tahun);
     const rating = Number(body.rating ?? 0);
     const tahunMaks = new Date().getFullYear() + 5;
@@ -50,7 +65,16 @@ export async function POST(request: Request) {
 
     const daftar = getSemuaFilm();
     const idBaru = daftar.length > 0 ? Math.max(...daftar.map((f) => f.id)) + 1 : 1;
-    const filmBaru: Film = { id: idBaru, judul, genre, tahun, rating, ditonton: false };
+    const filmBaru: Film = {
+      id: idBaru,
+      judul,
+      genre,
+      negara,
+      tahun,
+      rating,
+      ditonton: false,
+      poster,
+    };
     daftar.push(filmBaru);
 
     return NextResponse.json(

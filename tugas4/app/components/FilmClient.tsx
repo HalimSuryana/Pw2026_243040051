@@ -1,17 +1,42 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import type { Film } from '@/lib/filmstore';
 
-const GENRE_LIST = ['Semua', 'Aksi', 'Drama', 'Sci-Fi', 'Animasi', 'Fantasi'];
+const GENRE_LIST = ['Semua', 'Aksi', 'Drama', 'Sci-Fi', 'Animasi', 'Fantasi', 'Horor'];
 
-// Warna gradasi "poster" untuk setiap genre
+// Kode negara (ISO 2 huruf) dan nama tampilannya.
+// Disimpan di sini (bukan di filmstore) supaya modul data server tidak ikut terbawa ke browser.
+const NEGARA: Record<string, string> = {
+  US: 'Amerika Serikat',
+  GB: 'Inggris',
+  NZ: 'Selandia Baru',
+  KR: 'Korea Selatan',
+  JP: 'Jepang',
+  CN: 'Tiongkok',
+  IN: 'India',
+  ID: 'Indonesia',
+  FR: 'Prancis',
+  DE: 'Jerman',
+  ES: 'Spanyol',
+  IT: 'Italia',
+  BR: 'Brasil',
+};
+const NEGARA_KODE = Object.keys(NEGARA);
+
+function namaNegara(kode: string) {
+  return NEGARA[kode] ?? 'Lainnya';
+}
+
+// Warna gradasi "poster" untuk setiap genre (dipakai jika film belum punya gambar)
 const WARNA_GENRE: Record<string, string> = {
   Aksi: 'from-red-700 via-orange-600 to-amber-500',
   Drama: 'from-purple-800 via-fuchsia-700 to-pink-600',
   'Sci-Fi': 'from-sky-700 via-indigo-700 to-violet-800',
   Animasi: 'from-emerald-600 via-teal-600 to-cyan-600',
   Fantasi: 'from-amber-600 via-yellow-600 to-lime-600',
+  Horor: 'from-zinc-900 via-red-900 to-rose-800',
 };
 const WARNA_DEFAULT = 'from-slate-700 via-slate-600 to-slate-500';
 
@@ -19,22 +44,31 @@ export default function FilmClient() {
   const [daftarFilm, setDaftarFilm] = useState<Film[]>([]);
   const [cari, setCari] = useState('');
   const [filterGenre, setFilterGenre] = useState('Semua');
+  const [filterNegara, setFilterNegara] = useState('Semua');
   const [judul, setJudul] = useState('');
   const [genre, setGenre] = useState('Aksi');
+  const [negara, setNegara] = useState('US');
   const [tahun, setTahun] = useState('');
   const [rating, setRating] = useState('');
+  const [poster, setPoster] = useState('');
+  const [gagalPoster, setGagalPoster] = useState<Set<number>>(new Set());
   const [bukaForm, setBukaForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pesanError, setPesanError] = useState('');
   const [pesanSukses, setPesanSukses] = useState('');
 
-  async function muatFilm(kata: string = cari, gen: string = filterGenre) {
+  async function muatFilm(
+    kata: string = cari,
+    gen: string = filterGenre,
+    neg: string = filterNegara
+  ) {
     setLoading(true);
     setPesanError('');
     try {
       const params = new URLSearchParams();
       if (kata.trim()) params.set('cari', kata.trim());
       if (gen !== 'Semua') params.set('genre', gen);
+      if (neg !== 'Semua') params.set('negara', neg);
 
       const res = await fetch(`/api/film?${params.toString()}`);
       if (!res.ok) throw new Error('Gagal memuat daftar film.');
@@ -78,8 +112,10 @@ export default function FilmClient() {
       body: JSON.stringify({
         judul,
         genre,
+        negara,
         tahun: Number(tahun),
         rating: Number(rating || 0),
+        poster: poster.trim() || undefined,
       }),
     });
     const json = await res.json();
@@ -91,9 +127,10 @@ export default function FilmClient() {
     setJudul('');
     setTahun('');
     setRating('');
+    setPoster('');
     setBukaForm(false);
     tampilkanSukses(json.pesan);
-    muatFilm(cari, filterGenre);
+    muatFilm(cari, filterGenre, filterNegara);
   }
 
   async function handleToggleDitonton(film: Film) {
@@ -107,7 +144,7 @@ export default function FilmClient() {
       setPesanError(json.pesan || 'Gagal mengubah status film.');
       return;
     }
-    muatFilm(cari, filterGenre);
+    muatFilm(cari, filterGenre, filterNegara);
   }
 
   async function handleUbahRating(film: Film, perubahan: number) {
@@ -123,7 +160,7 @@ export default function FilmClient() {
       setPesanError(json.pesan || 'Gagal mengubah rating.');
       return;
     }
-    muatFilm(cari, filterGenre);
+    muatFilm(cari, filterGenre, filterNegara);
   }
 
   async function handleHapus(film: Film) {
@@ -136,12 +173,18 @@ export default function FilmClient() {
       return;
     }
     tampilkanSukses(`Film "${film.judul}" berhasil dihapus.`);
-    muatFilm(cari, filterGenre);
+    muatFilm(cari, filterGenre, filterNegara);
   }
 
   const totalDitonton = daftarFilm.filter((f) => f.ditonton).length;
   const inputClass =
     'rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200';
+  const chipClass = (aktif: boolean) =>
+    `rounded-full border px-4 py-1.5 text-xs font-bold transition ${
+      aktif
+        ? 'border-slate-900 bg-slate-900 text-white'
+        : 'border-slate-300 bg-white text-slate-700 hover:border-slate-500'
+    }`;
 
   return (
     <div className="space-y-6">
@@ -156,8 +199,8 @@ export default function FilmClient() {
             </p>
             <h1 className="mt-2 text-3xl font-extrabold md:text-4xl">Katalog Film</h1>
             <p className="mt-2 text-sm text-slate-300">
-              Kelola daftar tontonanmu: tambah film, ubah rating, tandai yang sudah ditonton, dan
-              hapus. Semua lewat Route Handler{' '}
+              Jelajahi film dari berbagai negara: tambah film, ubah rating, tandai yang sudah
+              ditonton, dan hapus. Semua lewat Route Handler{' '}
               <code className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">/api/film</code>.
             </p>
           </div>
@@ -202,13 +245,13 @@ export default function FilmClient() {
               value={cari}
               onChange={(e) => setCari(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') muatFilm(cari, filterGenre);
+                if (e.key === 'Enter') muatFilm(cari, filterGenre, filterNegara);
               }}
               className={`${inputClass} w-full pl-10`}
             />
           </div>
           <button
-            onClick={() => muatFilm(cari, filterGenre)}
+            onClick={() => muatFilm(cari, filterGenre, filterNegara)}
             className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
           >
             Cari
@@ -221,21 +264,35 @@ export default function FilmClient() {
           </button>
         </div>
 
+        {/* Filter genre */}
         <div className="flex flex-wrap gap-2">
           {GENRE_LIST.map((gen) => (
             <button
               key={gen}
               onClick={() => {
                 setFilterGenre(gen);
-                muatFilm(cari, gen);
+                muatFilm(cari, gen, filterNegara);
               }}
-              className={`rounded-full border px-4 py-1.5 text-xs font-bold transition ${
-                filterGenre === gen
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:border-slate-500'
-              }`}
+              className={chipClass(filterGenre === gen)}
             >
               {gen}
+            </button>
+          ))}
+        </div>
+
+        {/* Filter negara */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Negara</span>
+          {['Semua', ...NEGARA_KODE].map((kode) => (
+            <button
+              key={kode}
+              onClick={() => {
+                setFilterNegara(kode);
+                muatFilm(cari, filterGenre, kode);
+              }}
+              className={chipClass(filterNegara === kode)}
+            >
+              {kode === 'Semua' ? 'Semua' : namaNegara(kode)}
             </button>
           ))}
         </div>
@@ -249,7 +306,7 @@ export default function FilmClient() {
             <h2 className="text-sm font-bold text-slate-900">
               Tambah Film Baru <span className="font-medium text-slate-500">(POST /api/film)</span>
             </h2>
-            <div className="grid gap-3 md:grid-cols-5">
+            <div className="grid gap-3 md:grid-cols-6">
               <input
                 type="text"
                 placeholder="Judul film"
@@ -268,6 +325,17 @@ export default function FilmClient() {
                   </option>
                 ))}
               </select>
+              <select
+                value={negara}
+                onChange={(e) => setNegara(e.target.value)}
+                className={inputClass}
+              >
+                {NEGARA_KODE.map((kode) => (
+                  <option key={kode} value={kode}>
+                    {namaNegara(kode)}
+                  </option>
+                ))}
+              </select>
               <input
                 type="number"
                 placeholder="Tahun rilis"
@@ -282,6 +350,13 @@ export default function FilmClient() {
                 value={rating}
                 onChange={(e) => setRating(e.target.value)}
                 className={inputClass}
+              />
+              <input
+                type="text"
+                placeholder="Path poster (opsional), misalnya /poster/nama-film.jpg"
+                value={poster}
+                onChange={(e) => setPoster(e.target.value)}
+                className={`${inputClass} md:col-span-6`}
               />
             </div>
             <button
@@ -316,86 +391,123 @@ export default function FilmClient() {
         <div className="rounded-2xl bg-white p-10 text-center shadow-sm ring-1 ring-slate-200">
           <p className="text-lg font-bold text-slate-800">Film tidak ditemukan</p>
           <p className="mt-1 text-sm text-slate-500">
-            Coba kata kunci lain atau pilih genre &quot;Semua&quot;.
+            Coba kata kunci lain atau pilih genre dan negara &quot;Semua&quot;.
           </p>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {daftarFilm.map((film) => (
-            <article
-              key={film.id}
-              className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-1 hover:shadow-xl"
-            >
-              {/* Poster gradasi */}
-              <div
-                className={`relative h-40 bg-linear-to-br ${WARNA_GENRE[film.genre] ?? WARNA_DEFAULT}`}
+          {daftarFilm.map((film) => {
+            // Poster dipakai hanya jika ada path-nya dan filenya berhasil dimuat
+            const adaPoster = Boolean(film.poster) && !gagalPoster.has(film.id);
+
+            return (
+              <article
+                key={film.id}
+                className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-1 hover:shadow-xl"
               >
-                <span className="pointer-events-none absolute -bottom-6 -right-2 select-none text-[9rem] font-black leading-none text-white/15">
-                  {film.judul.charAt(0).toUpperCase()}
-                </span>
-                <span className="absolute left-3 top-3 rounded-full bg-black/30 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white backdrop-blur">
-                  {film.genre}
-                </span>
-                <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-extrabold text-slate-900 shadow">
-                  ★ {film.rating.toFixed(1)}
-                </span>
-                <span
-                  className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                    film.ditonton
-                      ? 'bg-emerald-400 text-emerald-950'
-                      : 'bg-white/90 text-slate-700'
-                  }`}
+                {/* Poster: gambar asli, atau gradasi jika belum ada */}
+                <div
+                  className={`relative h-64 bg-linear-to-br ${WARNA_GENRE[film.genre] ?? WARNA_DEFAULT}`}
                 >
-                  {film.ditonton ? '✓ Sudah ditonton' : 'Belum ditonton'}
-                </span>
-              </div>
-
-              {/* Info + aksi */}
-              <div className="flex flex-1 flex-col justify-between gap-4 p-4">
-                <div className="space-y-2">
-                  <h3 className="line-clamp-2 min-h-12 text-base font-bold leading-snug text-slate-900">
-                    {film.judul}
-                  </h3>
-                  <p className="text-xs font-medium text-slate-500">Rilis {film.tahun}</p>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-amber-400"
-                      style={{ width: `${film.rating * 10}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    onClick={() => handleToggleDitonton(film)}
-                    className="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
+                  {adaPoster ? (
+                    <>
+                      <Image
+                        src={film.poster as string}
+                        alt={`Poster ${film.judul}`}
+                        fill
+                        sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover object-top"
+                        onError={() =>
+                          setGagalPoster((prev) => new Set(prev).add(film.id))
+                        }
+                      />
+                      {/* Lapisan gelap tipis supaya badge tetap terbaca */}
+                      <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-black/30" />
+                    </>
+                  ) : (
+                    <span className="pointer-events-none absolute -bottom-6 -right-2 select-none text-[9rem] font-black leading-none text-white/15">
+                      {film.judul.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="absolute left-3 top-3 rounded-full bg-black/30 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white backdrop-blur">
+                    {film.genre}
+                  </span>
+                  <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-extrabold text-slate-900 shadow">
+                    ★ {film.rating.toFixed(1)}
+                  </span>
+                  <span
+                    className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      film.ditonton
+                        ? 'bg-emerald-400 text-emerald-950'
+                        : 'bg-white/90 text-slate-700'
+                    }`}
                   >
-                    {film.ditonton ? 'Tandai Belum Ditonton' : 'Tandai Sudah Ditonton'} (PATCH)
-                  </button>
-                  <div className="grid grid-cols-3 gap-2">
+                    {film.ditonton ? '✓ Sudah ditonton' : 'Belum ditonton'}
+                  </span>
+                </div>
+
+                {/* Info + aksi */}
+                <div className="flex flex-1 flex-col justify-between gap-4 p-4">
+                  <div className="space-y-2">
+                    <h3 className="line-clamp-2 min-h-12 text-base font-bold leading-snug text-slate-900">
+                      {film.judul}
+                    </h3>
+                    <p className="flex items-center gap-2 text-xs font-medium text-slate-500">
+                      {NEGARA[film.negara] && (
+                        // Gambar bendera dari flagcdn.com (emoji bendera tidak tampil di Windows)
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={`https://flagcdn.com/w20/${film.negara.toLowerCase()}.png`}
+                          alt={`Bendera ${namaNegara(film.negara)}`}
+                          width={20}
+                          height={15}
+                          className="rounded-xs ring-1 ring-slate-200"
+                        />
+                      )}
+                      <span>
+                        {namaNegara(film.negara)} · Rilis {film.tahun}
+                      </span>
+                    </p>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-amber-400"
+                        style={{ width: `${film.rating * 10}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
                     <button
-                      onClick={() => handleUbahRating(film, -0.5)}
-                      className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                      onClick={() => handleToggleDitonton(film)}
+                      className="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
                     >
-                      − 0.5
+                      {film.ditonton ? 'Tandai Belum Ditonton' : 'Tandai Sudah Ditonton'} (PATCH)
                     </button>
-                    <button
-                      onClick={() => handleUbahRating(film, 0.5)}
-                      className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      + 0.5
-                    </button>
-                    <button
-                      onClick={() => handleHapus(film)}
-                      className="rounded-lg bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
-                    >
-                      Hapus
-                    </button>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        onClick={() => handleUbahRating(film, -0.5)}
+                        className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        − 0.5
+                      </button>
+                      <button
+                        onClick={() => handleUbahRating(film, 0.5)}
+                        className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        + 0.5
+                      </button>
+                      <button
+                        onClick={() => handleHapus(film)}
+                        className="rounded-lg bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
