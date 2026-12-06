@@ -1,0 +1,63 @@
+import { NextResponse } from 'next/server';
+import { getSemuaFilm, type Film } from '@/lib/filmstore';
+
+// GET /api/film, /api/film?cari=inter, atau /api/film?genre=Drama
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const kataKunci = (searchParams.get('cari') || '').trim().toLowerCase();
+  const genre = (searchParams.get('genre') || '').trim();
+
+  let hasil = getSemuaFilm();
+
+  if (kataKunci) {
+    hasil = hasil.filter((f) => f.judul.toLowerCase().includes(kataKunci));
+  }
+  if (genre && genre !== 'Semua') {
+    hasil = hasil.filter((f) => f.genre.toLowerCase() === genre.toLowerCase());
+  }
+
+  return NextResponse.json({ total: hasil.length, data: hasil }, { status: 200 });
+}
+
+// POST /api/film untuk menambah film baru
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+
+    const judul = typeof body.judul === 'string' ? body.judul.trim() : '';
+    const genre =
+      typeof body.genre === 'string' && body.genre.trim() ? body.genre.trim() : 'Lainnya';
+    const tahun = Number(body.tahun);
+    const rating = Number(body.rating ?? 0);
+    const tahunMaks = new Date().getFullYear() + 5;
+
+    if (
+      !judul ||
+      !Number.isInteger(tahun) ||
+      tahun < 1888 ||
+      tahun > tahunMaks ||
+      !Number.isFinite(rating) ||
+      rating < 0 ||
+      rating > 10
+    ) {
+      return NextResponse.json(
+        {
+          pesan: `Judul wajib diisi, tahun harus bilangan bulat 1888 sampai ${tahunMaks}, dan rating harus 0 sampai 10.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const daftar = getSemuaFilm();
+    const idBaru = daftar.length > 0 ? Math.max(...daftar.map((f) => f.id)) + 1 : 1;
+    const filmBaru: Film = { id: idBaru, judul, genre, tahun, rating, ditonton: false };
+    daftar.push(filmBaru);
+
+    return NextResponse.json(
+      { pesan: 'Film berhasil ditambahkan.', data: filmBaru },
+      { status: 201 }
+    );
+  } catch {
+    return NextResponse.json({ pesan: 'Format JSON tidak valid.' }, { status: 400 });
+  }
+}
