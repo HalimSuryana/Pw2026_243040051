@@ -1,0 +1,129 @@
+"use server";
+
+// ==========================================
+// 1. DTO & Entity (Sesuai Modul 5 - Bagian C)
+// ==========================================
+export interface JadwalDonorDTO {
+  idJadwal: string;
+  tanggal: string; // Format ISO YYYY-MM-DD (representasi LocalDate)
+  lokasi: string;
+  kuota: number;
+}
+
+interface JadwalDonor extends JadwalDonorDTO {}
+
+// ==========================================
+// 2. Exception (Sesuai Modul 5 - Bagian B.1 & C.4)
+// ==========================================
+export class JadwalBentrokException extends Error {
+  constructor(pesan: string) {
+    super(pesan);
+    this.name = "JadwalBentrokException";
+  }
+}
+
+// ==========================================
+// 3. Repository (Sesuai Modul 5 - Bagian C.3)
+// ==========================================
+const databaseJadwal: JadwalDonor[] = [
+  {
+    idJadwal: "JDW-001",
+    tanggal: "2026-12-15",
+    lokasi: "PMI Kota Bandung",
+    kuota: 50,
+  },
+];
+
+const JadwalDonorRepository = {
+  async findAll(): Promise<JadwalDonor[]> {
+    return databaseJadwal;
+  },
+
+  async cekBentrokJadwal(tanggal: string, lokasi: string): Promise<boolean> {
+    return databaseJadwal.some(
+      (item) =>
+        item.tanggal === tanggal &&
+        item.lokasi.toLowerCase() === lokasi.toLowerCase()
+    );
+  },
+
+  async save(jadwal: JadwalDonor): Promise<void> {
+    databaseJadwal.push(jadwal);
+  },
+};
+
+// ==========================================
+// 4. Controller / Server Actions (Bagian C.2)
+// ==========================================
+function validasiKelengkapanData(
+  tanggal: string,
+  lokasi: string,
+  kuota: number
+): boolean {
+  return Boolean(tanggal && lokasi.trim().length > 0 && kuota > 0);
+}
+
+export async function getDaftarJadwal(): Promise<JadwalDonorDTO[]> {
+  const daftarEntity = await JadwalDonorRepository.findAll();
+
+  // Salin data Entity ke DTO sebelum dikirim ke Form/Client
+  return daftarEntity.map((jadwal) => ({
+    idJadwal: jadwal.idJadwal,
+    tanggal: jadwal.tanggal,
+    lokasi: jadwal.lokasi,
+    kuota: jadwal.kuota,
+  }));
+}
+
+export async function simpanJadwal(
+  tanggal: string,
+  lokasi: string,
+  kuota: number
+): Promise<{ success: boolean; message: string }> {
+  try {
+    // 1. Validasi kelengkapan data (self-message)
+    if (!validasiKelengkapanData(tanggal, lokasi, kuota)) {
+      return {
+        success: false,
+        message: "Data jadwal tidak lengkap atau kuota harus lebih dari 0.",
+      };
+    }
+
+    // 2. Cek bentrok jadwal via Repository
+    const isBentrok = await JadwalDonorRepository.cekBentrokJadwal(
+      tanggal,
+      lokasi
+    );
+    if (isBentrok) {
+      throw new JadwalBentrokException(
+        `Jadwal pada tanggal ${tanggal} di ${lokasi} sudah terdaftar.`
+      );
+    }
+
+    // 3. Simpan jadwal baru
+    const jadwalBaru: JadwalDonor = {
+      idJadwal: `JDW-${String(databaseJadwal.length + 1).padStart(3, "0")}`,
+      tanggal,
+      lokasi: lokasi.trim(),
+      kuota,
+    };
+
+    await JadwalDonorRepository.save(jadwalBaru);
+
+    return {
+      success: true,
+      message: "Jadwal donor berhasil disimpan.",
+    };
+  } catch (error) {
+    if (error instanceof JadwalBentrokException) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    }
+    return {
+      success: false,
+      message: "Terjadi kesalahan sistem saat menyimpan jadwal.",
+    };
+  }
+}
