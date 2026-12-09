@@ -9,9 +9,9 @@ datasource db {
 }
 
 model Note {
-  id        Int      @id @default(autoincrement())
-  title     String
-  content   String
+  id        Int      @id @default(autoincrement()) // Primary Key
+  title     String   // Kolom teks judul catatan
+  content   String   // Isi catatan
   category  String   @default("Umum")
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) // Diisi otomatis
 }
