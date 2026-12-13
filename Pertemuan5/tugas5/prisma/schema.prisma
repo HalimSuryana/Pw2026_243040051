@@ -1,0 +1,22 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Barang {
+  id           Int      @id @default(autoincrement())
+  nama         String
+  kategori     String
+  deskripsi    String
+  stok         Int
+  kondisi      String
+  tersedia     Boolean  @default(true)
+  tanggalMasuk DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
